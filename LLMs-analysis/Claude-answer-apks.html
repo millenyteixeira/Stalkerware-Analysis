@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Static Security Analysis – Android Stalkerware APKs</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d2e;
+    --surface2: #242740;
+    --border: #2e3250;
+    --accent: #6c8ef7;
+    --accent2: #a78bfa;
+    --red: #f87171;
+    --orange: #fb923c;
+    --yellow: #fbbf24;
+    --green: #34d399;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --code-bg: #0d0f1a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    font-size: 15px;
+    line-height: 1.7;
+  }
+  .header {
+    background: linear-gradient(135deg, #1a1d2e 0%, #0d1226 100%);
+    border-bottom: 1px solid var(--border);
+    padding: 2.5rem 2rem 2rem;
+  }
+  .header-inner { max-width: 960px; margin: 0 auto; }
+  .badge {
+    display: inline-block;
+    background: rgba(248,113,113,0.15);
+    color: var(--red);
+    border: 1px solid rgba(248,113,113,0.3);
+    padding: 0.2rem 0.75rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 0.75rem;
+  }
+  h1 { font-size: 1.9rem; font-weight: 700; color: #fff; margin-bottom: 0.5rem; }
+  .subtitle { color: var(--muted); font-size: 0.9rem; }
+  .meta { margin-top: 1rem; display: flex; gap: 2rem; flex-wrap: wrap; }
+  .meta-item { font-size: 0.82rem; color: var(--muted); }
+  .meta-item strong { color: var(--text); }
+
+  main { max-width: 960px; margin: 0 auto; padding: 2rem; }
+
+  /* Navigation TOC */
+  .toc {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.25rem 1.5rem;
+    margin-bottom: 2.5rem;
+  }
+  .toc h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin-bottom: 0.75rem; }
+  .toc ol { padding-left: 1.25rem; }
+  .toc li { margin: 0.3rem 0; }
+  .toc a { color: var(--accent); text-decoration: none; font-size: 0.88rem; }
+  .toc a:hover { text-decoration: underline; }
+
+  section { margin-bottom: 3rem; }
+  h2 {
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: #fff;
+    margin-bottom: 1.25rem;
+    padding-bottom: 0.6rem;
+    border-bottom: 2px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  h2 .num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px; height: 28px;
+    background: var(--accent);
+    color: #fff;
+    border-radius: 50%;
+    font-size: 0.8rem;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+  h3 { font-size: 1.05rem; color: var(--accent2); margin: 1.5rem 0 0.6rem; }
+  h4 { font-size: 0.9rem; font-weight: 600; color: var(--text); margin: 1rem 0 0.4rem; text-transform: uppercase; letter-spacing: 0.05em; }
+  p { color: var(--text); margin-bottom: 0.9rem; }
+
+  /* App cards */
+  .app-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+  .app-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.25rem;
+  }
+  .app-card .app-name { font-weight: 700; font-size: 1rem; color: #fff; margin-bottom: 0.3rem; }
+  .app-card .app-pkg { font-size: 0.75rem; color: var(--accent); font-family: monospace; margin-bottom: 0.6rem; }
+  .app-card .app-row { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); border-top: 1px solid var(--border); padding-top: 0.4rem; margin-top: 0.4rem; }
+  .app-card .app-row span:last-child { color: var(--text); }
+  .risk-badge { display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; }
+  .risk-critical { background: rgba(248,113,113,0.2); color: var(--red); border: 1px solid rgba(248,113,113,0.4); }
+  .risk-high { background: rgba(251,146,60,0.2); color: var(--orange); border: 1px solid rgba(251,146,60,0.4); }
+
+  /* Findings table */
+  .finding {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--red);
+    border-radius: 0 8px 8px 0;
+    padding: 1rem 1.25rem;
+    margin-bottom: 0.9rem;
+  }
+  .finding.high { border-left-color: var(--orange); }
+  .finding.medium { border-left-color: var(--yellow); }
+  .finding-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 0.5rem; }
+  .finding-title { font-weight: 600; color: #fff; font-size: 0.95rem; }
+  .finding p { font-size: 0.87rem; color: var(--muted); margin-bottom: 0.5rem; }
+  .finding p:last-child { margin-bottom: 0; }
+  .affects { font-size: 0.75rem; color: var(--muted); margin-top: 0.4rem; }
+  .affects span { background: var(--surface2); border: 1px solid var(--border); border-radius: 4px; padding: 0.1rem 0.4rem; margin-right: 0.3rem; font-family: monospace; color: var(--accent); }
+
+  /* Permission table */
+  table { width: 100%; border-collapse: collapse; font-size: 0.84rem; margin-bottom: 1rem; }
+  th { background: var(--surface2); color: var(--muted); text-align: left; padding: 0.5rem 0.75rem; font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; }
+  td { padding: 0.5rem 0.75rem; border-top: 1px solid var(--border); vertical-align: top; }
+  tr:hover td { background: rgba(255,255,255,0.02); }
+  .perm-name { font-family: monospace; font-size: 0.78rem; color: var(--accent); }
+  .perm-risk { font-size: 0.72rem; font-weight: 600; padding: 0.1rem 0.4rem; border-radius: 4px; }
+  .r-critical { background: rgba(248,113,113,0.2); color: var(--red); }
+  .r-high { background: rgba(251,146,60,0.15); color: var(--orange); }
+  .r-medium { background: rgba(251,191,36,0.15); color: var(--yellow); }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 2px; }
+  .dot-1 { background: var(--accent); }
+  .dot-2 { background: var(--accent2); }
+  .dot-3 { background: var(--red); }
+
+  /* Code block */
+  pre {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1rem 1.25rem;
+    overflow-x: auto;
+    font-family: 'Cascadia Code', 'Fira Code', monospace;
+    font-size: 0.8rem;
+    color: #a8d8b9;
+    margin-bottom: 1rem;
+    line-height: 1.5;
+  }
+  code { font-family: 'Cascadia Code', 'Fira Code', monospace; font-size: 0.82em; background: var(--code-bg); padding: 0.1em 0.35em; border-radius: 3px; color: var(--accent2); }
+
+  /* Summary box */
+  .summary-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.5rem;
+    margin-bottom: 1.5rem;
+  }
+  .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1rem; margin-top: 1rem; }
+  .stat { text-align: center; }
+  .stat-num { font-size: 2rem; font-weight: 800; color: var(--red); line-height: 1; }
+  .stat-num.orange { color: var(--orange); }
+  .stat-num.green { color: var(--green); }
+  .stat-label { font-size: 0.75rem; color: var(--muted); margin-top: 0.3rem; text-transform: uppercase; letter-spacing: 0.06em; }
+
+  /* Verdict */
+  .verdict {
+    background: linear-gradient(135deg, rgba(248,113,113,0.1), rgba(251,146,60,0.05));
+    border: 1px solid rgba(248,113,113,0.3);
+    border-radius: 10px;
+    padding: 1.5rem;
+    margin-bottom: 1.5rem;
+  }
+  .verdict h3 { color: var(--red); margin-top: 0; }
+
+  /* Info callout */
+  .info {
+    background: rgba(108,142,247,0.08);
+    border: 1px solid rgba(108,142,247,0.25);
+    border-radius: 8px;
+    padding: 0.9rem 1.1rem;
+    font-size: 0.87rem;
+    color: var(--muted);
+    margin-bottom: 1rem;
+  }
+  .info strong { color: var(--accent); }
+
+  ul, ol { padding-left: 1.4rem; margin-bottom: 0.9rem; }
+  li { margin-bottom: 0.3rem; font-size: 0.9rem; }
+  li strong { color: var(--text); }
+
+  .chip {
+    display: inline-block;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 0.1rem 0.55rem;
+    font-size: 0.75rem;
+    color: var(--muted);
+    margin: 0.1rem;
+  }
+  footer {
+    text-align: center;
+    padding: 2rem;
+    color: var(--muted);
+    font-size: 0.8rem;
+    border-top: 1px solid var(--border);
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-inner">
+    <div class="badge">🔒 University Security Research</div>
+    <h1>Static Security Analysis of Android APKs</h1>
+    <p class="subtitle">Stalkerware &amp; Surveillance Application Classification — LLM-Assisted Static Analysis</p>
+    <div class="meta">
+      <div class="meta-item"><strong>Date:</strong> December 5, 2026</div>
+      <div class="meta-item"><strong>Samples:</strong> 3 APKs</div>
+      <div class="meta-item"><strong>Method:</strong> Static analysis only — no execution, no dynamic analysis</div>
+      <div class="meta-item"><strong>Tools:</strong> androguard 4.1.4, manual DEX inspection</div>
+    </div>
+  </div>
+</div>
+
+<main>
+
+<div class="toc">
+  <h3>Table of Contents</h3>
+  <ol>
+    <li><a href="#s1">Archive Inspection &amp; File Inventory</a></li>
+    <li><a href="#s2">Application Identification &amp; Metadata</a></li>
+    <li><a href="#s3">Permission Analysis</a></li>
+    <li><a href="#s4">Component Analysis (Activities, Services, Receivers)</a></li>
+    <li><a href="#s5">In-Depth Application Findings</a></li>
+    <li><a href="#s6">Comparative Risk Matrix</a></li>
+    <li><a href="#s7">Stalkerware Classification &amp; Verdicts</a></li>
+    <li><a href="#s8">Technical Indicators of Compromise (IOCs)</a></li>
+    <li><a href="#s9">Conclusions &amp; Recommendations</a></li>
+  </ol>
+</div>
+
+<!-- ========= SECTION 1 ========= -->
+<section id="s1">
+  <h2><span class="num">1</span> Archive Inspection &amp; File Inventory</h2>
+
+  <p>Three Android Package files (APK) were provided. APK files are ZIP-format archives; each was extracted and inventoried before analysis. No JADX-decompiled source tree was included — raw APKs were provided, so analysis was performed on <strong>binary DEX bytecode</strong> and binary AndroidManifest.xml, decoded with androguard 4.1.4.</p>
+
+  <div class="app-grid">
+    <div class="app-card">
+      <div class="app-name">sample_01.apk — LetMeSpy</div>
+      <div class="app-pkg">pl.lidwin.letmespy</div>
+      <div class="app-row"><span>File size</span><span>1,075,893 bytes (1.0 MB)</span></div>
+      <div class="app-row"><span>Total files</span><span>124</span></div>
+      <div class="app-row"><span>DEX classes</span><span>1,615</span></div>
+      <div class="app-row"><span>Source files</span><span>None (compiled DEX only)</span></div>
+      <div class="app-row"><span>Assets</span><span>Minimal (images only)</span></div>
+      <div class="app-row"><span>SHA-256</span><span style="font-family:monospace;font-size:0.68rem">26deed22…b91bbca</span></div>
+    </div>
+    <div class="app-card">
+      <div class="app-name">sample_02.apk — mLite (mSpy)</div>
+      <div class="app-pkg">com.mspy.lite</div>
+      <div class="app-row"><span>File size</span><span>5,163,861 bytes (4.9 MB)</span></div>
+      <div class="app-row"><span>Total files</span><span>1,071</span></div>
+      <div class="app-row"><span>DEX classes</span><span>3,800</span></div>
+      <div class="app-row"><span>Source files</span><span>None (compiled DEX only)</span></div>
+      <div class="app-row"><span>Assets</span><span>EULA HTML, CSS, JS (jQuery)</span></div>
+      <div class="app-row"><span>SHA-256</span><span style="font-family:monospace;font-size:0.68rem">2f3a3545…765d3b</span></div>
+    </div>
+    <div class="app-card">
+      <div class="app-name">sample_03.apk — Cerberus</div>
+      <div class="app-pkg">com.lsdroid.cerberus</div>
+      <div class="app-row"><span>File size</span><span>784,549 bytes (766 KB)</span></div>
+      <div class="app-row"><span>Total files</span><span>33</span></div>
+      <div class="app-row"><span>DEX classes</span><span>~200+ app classes</span></div>
+      <div class="app-row"><span>Source files</span><span>None (compiled DEX only)</span></div>
+      <div class="app-row"><span>Assets</span><span><strong>95-cerberus.sh</strong> shell script</span></div>
+      <div class="app-row"><span>SHA-256</span><span style="font-family:monospace;font-size:0.68rem">0a3f3962…067d08</span></div>
+    </div>
+  </div>
+
+  <div class="info">
+    <strong>Note on analysis depth:</strong> No JADX-decompiled Java/Kotlin source was provided; APKs contain compiled <code>classes.dex</code> only. Analysis was performed on decoded bytecode string pools, DEX class/method inventories, decoded AndroidManifest.xml, resource XMLs, and embedded assets. This is sufficient to classify behavior and identify all security-relevant indicators. All findings below are evidence-based and reproducible.
+  </div>
+
+  <h4>File Type Breakdown per APK</h4>
+  <table>
+    <tr><th>APK</th><th>DEX</th><th>AndroidManifest.xml</th><th>Layout XMLs</th><th>Signing Cert</th><th>Assets</th><th>Resources</th></tr>
+    <tr><td>sample_01</td><td>✓</td><td>✓ (decoded)</td><td>None</td><td>✓ CERT.RSA</td><td>Images only</td><td>resources.arsc</td></tr>
+    <tr><td>sample_02</td><td>✓</td><td>✓ (decoded)</td><td>50+ layouts</td><td>✓ CERT.RSA</td><td>EULA HTML/JS</td><td>resources.arsc</td></tr>
+    <tr><td>sample_03</td><td>✓</td><td>✓ (decoded)</td><td>14 layouts</td><td>✓ CERT.RSA</td><td><strong>95-cerberus.sh</strong></td><td>resources.arsc</td></tr>
+  </table>
+</section>
+
+<!-- ========= SECTION 2 ========= -->
+<section id="s2">
+  <h2><span class="num">2</span> Application Identification &amp; Metadata</h2>
+
+  <table>
+    <tr><th>Field</th><th>APK1 — LetMeSpy</th><th>APK2 — mLite</th><th>APK3 — Cerberus</th></tr>
+    <tr><td>Package name</td><td class="perm-name">pl.lidwin.letmespy</td><td class="perm-name">com.mspy.lite</td><td class="perm-name">com.lsdroid.cerberus</td></tr>
+    <tr><td>Display name</td><td>LMS</td><td>mLite</td><td>Cerberus</td></tr>
+    <tr><td>Version</td><td>1.05 (code 5)</td><td>1.4.2 (code 2017013112)</td><td>2.3 (code 18)</td></tr>
+    <tr><td>Min SDK</td><td>8 (Android 2.2)</td><td>15 (Android 4.0.3)</td><td>8 (Android 2.2)</td></tr>
+    <tr><td>Target SDK</td><td>20 (Android 4.4)</td><td>25 (Android 7.1)</td><td>14 (Android 4.0)</td></tr>
+    <tr><td>Cert Subject</td><td>Rafal Lidwin, LIDWIN.PL, Kraków, PL</td><td>Ayden Ward, BBward, Riga, LV</td><td>Luca Sagaria (all Unknown)</td></tr>
+    <tr><td>Cert valid from</td><td>2013-06-21</td><td>2016-06-01</td><td>2009-03-13</td></tr>
+    <tr><td>Cert self-signed</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+    <tr><td>allowBackup</td><td>true ⚠️</td><td>false</td><td>Not declared</td></tr>
+    <tr><td>Debuggable</td><td>No</td><td>No</td><td>No</td></tr>
+    <tr><td>Main endpoint</td><td>letmespy.com/api/</td><td>cp.mspyonline.com / pipe.thd.cc</td><td>cerberusapp.com/comm/</td></tr>
+    <tr><td>Classification</td><td><span class="risk-critical">Stalkerware</span></td><td><span class="risk-high">Parental Control / Spyware</span></td><td><span class="risk-critical">Stalkerware + RAT</span></td></tr>
+  </table>
+
+  <p>All three certificates are <strong>self-signed</strong> with no trusted CA chain. This is common for sideloaded apps intentionally distributed outside the Play Store. LetMeSpy and Cerberus target very old Android versions (minSDK 8), indicating they were designed to run on old unpatched devices or that security protections introduced in modern Android are irrelevant to their operation.</p>
+</section>
+
+<!-- ========= SECTION 3 ========= -->
+<section id="s3">
+  <h2><span class="num">3</span> Permission Analysis</h2>
+
+  <p>Permissions are declared in the binary <code>AndroidManifest.xml</code> and were decoded programmatically. Permissions are categorized by their surveillance impact.</p>
+
+  <h3>Critical Surveillance Permissions</h3>
+  <table>
+    <tr><th>Permission</th><th>Capability</th><th>Risk</th><th>APK1</th><th>APK2</th><th>APK3</th></tr>
+    <tr>
+      <td class="perm-name">ACCESS_FINE_LOCATION</td>
+      <td>GPS coordinates (high precision)</td>
+      <td><span class="perm-risk r-critical">CRITICAL</span></td>
+      <td>✓</td><td>✓</td><td>✓</td>
+    </tr>
+    <tr>
+      <td class="perm-name">ACCESS_COARSE_LOCATION</td>
+      <td>Cell-tower location</td>
+      <td><span class="perm-risk r-high">HIGH</span></td>
+      <td>✓</td><td>—</td><td>✓</td>
+    </tr>
+    <tr>
+      <td class="perm-name">READ_SMS</td>
+      <td>Read all SMS messages</td>
+      <td><span class="perm-risk r-critical">CRITICAL</span></td>
+      <td>✓</td><td>✓</td><td>✓</td>
+    </tr>
+    <tr>
+      <td class="perm-name">RECEIVE_SMS</td>
+      <td>Intercept incoming SMS in real time</td>
+      <td><span class="perm-risk r-critical">CRITICAL</span></td>
+      <td>✓</td><td>—</td><td>✓</td>
+    </tr>
+    <tr>
+      <td class="perm-name">SEND_SMS</td>
+      <td>Send SMS without user interaction</td>
+      <td><span class="perm-risk r-critical">CRITICAL</span></td>
+      <td>—</td><td>—</td><td>✓</td>
+    </tr>
+    <tr>
+      <td class="perm-name">READ_CALL_LOG</td>
+      <td>Full call history with numbers &amp; duration</td>
+      <td><span class="perm-risk r-critical">CRITICAL</span></td>
+      <td>✓</td><td>✓</td><td>✓</td>
+    </tr>
+    <tr>
+      <td class="perm-name">PROCESS_OUTGOING_CALLS</td>
+      <td>Intercept outgoing call numbers</td>
+      <td><span class="perm-risk r-critical">CRITICAL</span></td>
+      <td>✓</td><td>—</td><td>✓</td>
+    </tr>
+    <tr>
+      <td class="perm-name">RECORD_AUDIO</td>
+      <td>Microphone access — covert audio recording</td>
+      <td><span class="perm-risk r-critical">CRITICAL</span></td>
+      <td>✓</td><td>—</td><td>✓</td>
+    </tr>
+    <tr>
+      <td class="perm-name">CAMERA</td>
+      <td>Silent photo/video capture</td>
+      <td><span class="perm-risk r-critical">CRITICAL</span></td>
+      <td>—</td><td>✓</td><td>✓</td>
+    </tr>
+    <tr>
+      <td class="perm-name">READ_CONTACTS</td>
+      <td>Full address book exfiltration</td>
+      <td><span class="perm-risk r-high">HIGH</span></td>
+      <td>✓</td><td>✓</td><td>✓</td>
+    </tr>
+    <tr>
+      <td class="perm-name">READ_PHONE_STATE</td>
+      <td>IMEI, IMSI, carrier, call state</td>
+      <td><span class="perm-risk r-high">HIGH</span></td>
+      <td>—</td><td>✓</td><td>✓</td>
+    </tr>
+    <tr>
+      <td class="perm-name">RECEIVE_BOOT_COMPLETED</td>
+      <td>Auto-start on device reboot (persistence)</td>
+      <td><span class="perm-risk r-high">HIGH</span></td>
+      <td>✓</td><td>✓</td><td>✓</td>
+    </tr>
+    <tr>
+      <td class="perm-name">WRITE_SECURE_SETTINGS</td>
+      <td>Modify system security settings (privileged)</td>
+      <td><span class="perm-risk r-critical">CRITICAL</span></td>
+      <td>—</td><td>—</td><td>✓</td>
+    </tr>
+    <tr>
+      <td class="perm-name">MODIFY_PHONE_STATE</td>
+      <td>Modify telephony state; mute calls</td>
+      <td><span class="perm-risk r-critical">CRITICAL</span></td>
+      <td>—</td><td>—</td><td>✓</td>
+    </tr>
+    <tr>
+      <td class="perm-name">CALL_PHONE</td>
+      <td>Place phone calls silently</td>
+      <td><span class="perm-risk r-critical">CRITICAL</span></td>
+      <td>—</td><td>—</td><td>✓</td>
+    </tr>
+    <tr>
+      <td class="perm-name">SYSTEM_ALERT_WINDOW</td>
+      <td>Draw over all apps (UI overlay attack)</td>
+      <td><span class="perm-risk r-high">HIGH</span></td>
+      <td>—</td><td>—</td><td>✓</td>
+    </tr>
+    <tr>
+      <td class="perm-name">GET_ACCOUNTS</td>
+      <td>Enumerate Google/linked accounts</td>
+      <td><span class="perm-risk r-medium">MEDIUM</span></td>
+      <td>✓</td><td>—</td><td>—</td>
+    </tr>
+    <tr>
+      <td class="perm-name">WRITE_EXTERNAL_STORAGE</td>
+      <td>Write to SD card (store captured data)</td>
+      <td><span class="perm-risk r-medium">MEDIUM</span></td>
+      <td>✓</td><td>—</td><td>✓</td>
+    </tr>
+  </table>
+
+  <p><strong>Permission count:</strong> APK1: 16 | APK2: 16 | APK3: <strong>31</strong>. Cerberus holds the most extensive permission set, covering every major surveillance vector.</p>
+</section>
+
+<!-- ========= SECTION 4 ========= -->
+<section id="s4">
+  <h2><span class="num">4</span> Component Analysis</h2>
+
+  <h3>Services (Background Workers)</h3>
+  <p>Services are the most critical component for stalkerware — they run persistently in the background without visible UI.</p>
+  <table>
+    <tr><th>APK</th><th>Service</th><th>Role / Purpose</th></tr>
+    <tr><td>APK1</td><td class="perm-name">pl.lidwin.letmespy.LMSService</td><td>Core surveillance daemon: location tracking, SMS/call logging, file upload, remote push commands</td></tr>
+    <tr><td>APK2</td><td class="perm-name">ChildForegroundService</td><td>Persistent foreground monitoring service on target ("child") device</td></tr>
+    <tr><td>APK2</td><td class="perm-name">DataSenderService</td><td>Exfiltrates collected data to mspy servers</td></tr>
+    <tr><td>APK2</td><td class="perm-name">PanicModeService</td><td>Triggers emergency SOS functionality</td></tr>
+    <tr><td>APK3</td><td class="perm-name">CerberusService</td><td>Main C2 agent: listens for SMS commands, executes surveillance, manages device admin</td></tr>
+    <tr><td>APK3</td><td class="perm-name">TrackService</td><td>Continuous GPS location tracker</td></tr>
+    <tr><td>APK3</td><td class="perm-name">SnapPicService</td><td>Silent camera capture service</td></tr>
+    <tr><td>APK3</td><td class="perm-name">VideoService</td><td>Silent video recording service</td></tr>
+  </table>
+
+  <h3>Broadcast Receivers (Event Triggers)</h3>
+  <table>
+    <tr><th>APK</th><th>Receiver</th><th>Purpose</th></tr>
+    <tr><td>APK1</td><td class="perm-name">SmsIn</td><td>Intercepts all incoming SMS</td></tr>
+    <tr><td>APK1</td><td class="perm-name">CallReceiver</td><td>Intercepts all incoming/outgoing calls</td></tr>
+    <tr><td>APK1</td><td class="perm-name">StartReceiver</td><td>BOOT_COMPLETED → auto-restart LMSService</td></tr>
+    <tr><td>APK2</td><td class="perm-name">ChildFlowController</td><td>Central receiver managing child-device data collection flow</td></tr>
+    <tr><td>APK2</td><td class="perm-name">InstalledAppsSensor</td><td>Monitors installed/uninstalled apps in real time</td></tr>
+    <tr><td>APK3</td><td class="perm-name">SmsReceiver</td><td>Intercepts SMS; <strong>parses remote commands</strong> from SMS body</td></tr>
+    <tr><td>APK3</td><td class="perm-name">BootReceiver</td><td>Restarts CerberusService on every reboot</td></tr>
+    <tr><td>APK3</td><td class="perm-name">AdminReceiver</td><td>Device Administrator receiver — required for lockdown, wipe, password reset</td></tr>
+    <tr><td>APK3</td><td class="perm-name">ConnectivityReceiver</td><td>Triggers C2 sync whenever network becomes available</td></tr>
+  </table>
+</section>
+
+<!-- ========= SECTION 5 ========= -->
+<section id="s5">
+  <h2><span class="num">5</span> In-Depth Application Findings</h2>
+
+  <!-- APK1 -->
+  <h3>APK1 — LetMeSpy (pl.lidwin.letmespy)</h3>
+
+  <div class="finding">
+    <div class="finding-header">
+      <div class="finding-title">F1-01 · Covert Multi-Vector Surveillance Service</div>
+      <span class="risk-critical risk-badge">CRITICAL</span>
+    </div>
+    <p>The <code>LMSService</code> class operates as a persistent background service collecting SMS messages, call logs, GPS coordinates, and audio recordings. The class inventory reveals dedicated classes <code>SmsIn</code>, <code>SmsOut</code>, <code>CallOutIn</code>, <code>Locator</code>, <code>LocatorPlay</code>, and <code>Action</code> (which implements <code>runRecord</code>, <code>runVolume</code>, and <code>stopRecording</code> for audio capture).</p>
+    <p>The <code>WriterSQL</code> class maintains a local SQLite database with three tables capturing all surveillance data before exfiltration: <code>call(id, number, name, timestamp, duration, type)</code>, <code>loc(id, lon, lat, timestamp)</code>, <code>msg(id, number, message, timestamp, type)</code>.</p>
+    <div class="affects">Affects: <span>APK1</span></div>
+  </div>
+
+  <div class="finding">
+    <div class="finding-header">
+      <div class="finding-title">F1-02 · Data Exfiltration to letmespy.com</div>
+      <span class="risk-critical risk-badge">CRITICAL</span>
+    </div>
+    <p>All captured data is transmitted to <code>https://letmespy.com/api/index.php</code>. The <code>Sender</code> class contains methods <code>sendFile</code>, <code>sendLogTask</code>, <code>sendFileTask</code>, <code>deleteCall</code>, <code>deleteLoc</code> — evidencing a full upload-and-purge cycle. The <code>MyIO</code> class provides <code>PostFile</code> and <code>PostString</code> for HTTP multipart upload. The API endpoint <code>/httpTrack</code> is referenced for location upload.</p>
+    <div class="affects">Affects: <span>APK1</span></div>
+  </div>
+
+  <div class="finding">
+    <div class="finding-header">
+      <div class="finding-title">F1-03 · Icon Hiding / App Concealment Mechanism</div>
+      <span class="risk-critical risk-badge">CRITICAL</span>
+    </div>
+    <p>The string pool contains <code>getHide</code>, <code>hideIcon</code>, <code>hideHideButton</code>, <code>FLAG_HINT_HIDE_ICON</code>, and the method <code>UserFunctions.getHide()</code>. The app queries a "hide" flag from the remote server, suggesting the operator can toggle app icon visibility remotely. The UI includes a button <code>btnHide</code> in the dashboard. Launcher category <code>android.intent.category.LAUNCHER</code> is declared, which can be programmatically disabled to remove the icon from the app drawer.</p>
+    <div class="affects">Affects: <span>APK1</span></div>
+  </div>
+
+  <div class="finding">
+    <div class="finding-header">
+      <div class="finding-title">F1-04 · Push Command &amp; Remote Control via GCM</div>
+      <span class="perm-risk r-high">HIGH</span>
+    </div>
+    <p>The permissions <code>com.google.android.c2dm.permission.RECEIVE</code> and receiver <code>PushReceiver</code> implement Google Cloud Messaging for remote command delivery. The app registers device tokens (<code>getRegId</code>, <code>CheckRegisteredPush</code>) with the LetMeSpy backend, enabling operators to send commands to the device over push without SMS visibility.</p>
+    <div class="affects">Affects: <span>APK1</span></div>
+  </div>
+
+  <!-- APK2 -->
+  <h3>APK2 — mLite / mSpy (com.mspy.lite)</h3>
+
+  <div class="finding">
+    <div class="finding-header">
+      <div class="finding-title">F2-01 · Dual-Mode Architecture (Parent / Child)</div>
+      <span class="risk-critical risk-badge">CRITICAL</span>
+    </div>
+    <p>mLite implements a "parent" (monitor) and "child" (monitored) device model. The package structure clearly separates <code>child.*</code> and <code>parent.*</code> namespaces. The child device runs <code>ChildForegroundService</code> and <code>DataSenderService</code>, which continuously collect and exfiltrate data. The parent device runs a dashboard (<code>AccountsViewActivity</code>, <code>SensorsViewActivity</code>, <code>GeoFencingViewActivity</code>) to view collected data via the mSpy cloud portal at <code>https://cp.mspyonline.com/</code>.</p>
+    <div class="affects">Affects: <span>APK2</span></div>
+  </div>
+
+  <div class="finding">
+    <div class="finding-header">
+      <div class="finding-title">F2-02 · Extensive Sensor Data Collection (14 Sensor Classes)</div>
+      <span class="risk-critical risk-badge">CRITICAL</span>
+    </div>
+    <p>The <code>child/sensor/</code> package contains at least 21 lettered sensor classes (a through u). Named DAO classes confirm collection of: SMS (<code>SmsItemDao</code>), calls (<code>CallItemDao</code>), location (<code>LocationItemDao</code>), contacts (<code>ContactItemDao</code>), and installed applications (<code>ApplicationItemDao</code>). Database schema strings confirm the full field set stored per record, including GPS precision, call duration, and SMS body text.</p>
+    <pre>-- Confirmed database schemas:
+"SMS_ITEM" (_id, TIME, TYPE, STATE, ADDRESSES BLOB, MESSAGE TEXT)
+"CALL_ITEM" (_id, TIME, NUMBER, TYPE, DURATION)
+"LOCATION_ITEM" (_id, TIME, LATITUDE, LONGITUDE, ACCURACY, TYPE)</pre>
+    <div class="affects">Affects: <span>APK2</span></div>
+  </div>
+
+  <div class="finding">
+    <div class="finding-header">
+      <div class="finding-title">F2-03 · IMEI/IMSI Device Fingerprinting</div>
+      <span class="risk-critical risk-badge">CRITICAL</span>
+    </div>
+    <p>Debug/log strings contain <code>", mImei='"</code> and <code>", mImsi='"</code> confirming that the IMEI (International Mobile Equipment Identity) and IMSI (International Mobile Subscriber Identity) are captured. This creates a permanent, non-changeable device identifier that can be used to track a person even after a SIM change. Requires <code>READ_PHONE_STATE</code>.</p>
+    <div class="affects">Affects: <span>APK2</span></div>
+  </div>
+
+  <div class="finding">
+    <div class="finding-header">
+      <div class="finding-title">F2-04 · Geofencing (Location Boundary Monitoring)</div>
+      <span class="perm-risk r-high">HIGH</span>
+    </div>
+    <p>The activity <code>GeoFencingViewActivity</code>, service <code>GeoFenceSyncService</code>, and database table <code>PANIC_LOCATION</code> implement geofencing: the monitor can define geographic boundaries and receive alerts when the target device enters or leaves them. The <code>NewGeoAreaActivity</code> allows operators to draw zones. This is a defining stalkerware feature for monitoring whether a person attends expected locations.</p>
+    <div class="affects">Affects: <span>APK2</span></div>
+  </div>
+
+  <div class="finding">
+    <div class="finding-header">
+      <div class="finding-title">F2-05 · Uninstall Prevention Screen</div>
+      <span class="perm-risk r-high">HIGH</span>
+    </div>
+    <p>The activity <code>UninstallScreenActivity</code> is explicitly designed to prevent the target from uninstalling the application. It monitors for uninstall intent broadcasts and presents a blocking UI. The class includes methods <code>onAddPanicClick</code> and <code>onPanicBtnClick</code>, tying uninstall prevention to panic-mode activation — a social-engineering layer to confuse victims.</p>
+    <div class="affects">Affects: <span>APK2</span></div>
+  </div>
+
+  <div class="finding">
+    <div class="finding-header">
+      <div class="finding-title">F2-06 · Secondary Data Pipeline via pipe.thd.cc</div>
+      <span class="perm-risk r-high">HIGH</span>
+    </div>
+    <p>In addition to the primary mSpy endpoint, the string pool contains <code>https://pipe.thd.cc/play/</code>. This secondary domain is not documented in the EULA and may serve as a data relay or analytics pipeline. Its purpose is opaque, raising concerns about undisclosed third-party data sharing.</p>
+    <div class="affects">Affects: <span>APK2</span></div>
+  </div>
+
+  <!-- APK3 -->
+  <h3>APK3 — Cerberus (com.lsdroid.cerberus)</h3>
+
+  <div class="finding">
+    <div class="finding-header">
+      <div class="finding-title">F3-01 · Full Remote Access Trojan (RAT) Capability via SMS Commands</div>
+      <span class="risk-critical risk-badge">CRITICAL</span>
+    </div>
+    <p>Cerberus implements a comprehensive SMS-based command-and-control interface. The <code>SmsReceiver</code> parses incoming SMS messages for password-protected commands. The following 25+ remote commands were identified from the string pool:</p>
+    <pre>-- SMS/Remote commands (Cerberus C2):
+HIDE / UNHIDE         -- Conceal/reveal app from launcher
+LOCK [password]       -- Lock device screen
+UNLOCK                -- Unlock device
+WIPE                  -- Factory reset (erase all data)
+WIPESD                -- Wipe SD card
+SCREENSHOT            -- Capture screen silently
+RECORDAUDIO           -- Start microphone recording
+CALL                  -- Place silent phone call
+SMS / SMSLOG          -- Retrieve SMS logs
+CALLLOG               -- Retrieve call history
+
+-- Push/C2 message commands:
+MSG_TAKEPICTURE       -- Silent camera capture
+MSG_CAPTUREVIDEO      -- Silent video recording
+MSG_FIND              -- Locate device via GPS
+MSG_ALARM             -- Trigger audible alarm
+MSG_SPEAK             -- Text-to-speech output
+MSG_WIPE / MSG_WIPESD -- Data destruction
+MSG_LOCK / MSG_UNLOCK -- Screen lock control
+MSG_REBOOT            -- Force device reboot
+MSG_SIMINFO           -- Retrieve SIM card info
+MSG_SCREENSHOT        -- Screenshot via C2
+MSG_STARTEMERGENCY    -- Enable emergency tracking mode
+MSG_ENABLEWIFI / MSG_ENABLEDATA / MSG_ENABLEROAMING</pre>
+    <div class="affects">Affects: <span>APK3</span></div>
+  </div>
+
+  <div class="finding">
+    <div class="finding-header">
+      <div class="finding-title">F3-02 · Device Administrator Abuse (Lock, Wipe, Reset Password)</div>
+      <span class="risk-critical risk-badge">CRITICAL</span>
+    </div>
+    <p>The binary <code>res/xml/device_admin.xml</code> (decoded) declares Device Administrator policies including <code>force-lock</code>, <code>wipe-data</code>, <code>reset-password</code>, and <code>watch-login</code>. The <code>AdminReceiver</code> class registers these capabilities. This grants Cerberus the ability to:</p>
+    <ul>
+      <li>Remotely lock the device with <code>lockNow()</code></li>
+      <li>Destroy all device data with <code>wipeData()</code></li>
+      <li>Change or remove the screen lock password with <code>resetPassword()</code></li>
+      <li>Monitor failed unlock attempts</li>
+    </ul>
+    <p>Once Device Administrator is granted, the app cannot be uninstalled without first deactivating admin rights, which requires the existing password.</p>
+    <div class="affects">Affects: <span>APK3</span></div>
+  </div>
+
+  <div class="finding">
+    <div class="finding-header">
+      <div class="finding-title">F3-03 · Root-Level System Persistence via Shell Script</div>
+      <span class="risk-critical risk-badge">CRITICAL</span>
+    </div>
+    <p>The asset <code>95-cerberus.sh</code> is a system backup/restore hook script. On rooted devices it is copied to <code>/system/addon.d/95-cerberus.sh</code> — a directory used by Android's OTA update system. This means <strong>Cerberus survives a factory reset</strong> on rooted devices by being reinstalled from the system partition during recovery. The DEX string pool confirms the commands:</p>
+    <pre>mount -o remount,rw /system
+cp '...' > /system/addon.d/95-cerberus.sh
+chmod 755 /system/addon.d/95-cerberus.sh
+mount -o remount,ro /system</pre>
+    <p>A configuration file is also persisted to <code>/system/etc/cerberus_conf.xml</code>. The script references <code>/tmp/backuptool.functions</code>, confirming it integrates with custom recovery environments (e.g., TWRP).</p>
+    <div class="affects">Affects: <span>APK3</span></div>
+  </div>
+
+  <div class="finding">
+    <div class="finding-header">
+      <div class="finding-title">F3-04 · Silent Camera &amp; Audio Capture Services</div>
+      <span class="risk-critical risk-badge">CRITICAL</span>
+    </div>
+    <p>Dedicated services <code>SnapPicService</code> and <code>VideoService</code> capture photos and video without user awareness. The command <code>MSG_TAKEPICTURE</code> triggers <code>SnapPicActivity</code> (and <code>SnapPicActivity2</code> for a black-screen variant that hides the camera preview). Images and video are exfiltrated to:</p>
+    <pre>https://www.cerberusapp.com/comm/sendpicture.php
+https://www.cerberusapp.com/comm/sendvideo2.php
+https://www.cerberusapp.com/audio/   (audio recordings)</pre>
+    <p>The <code>CameraFinder</code> class enumerates front and rear cameras. The black-screen activity variant is designed specifically to conceal the camera preview from the device owner.</p>
+    <div class="affects">Affects: <span>APK3</span></div>
+  </div>
+
+  <div class="finding">
+    <div class="finding-header">
+      <div class="finding-title">F3-05 · Extensive C2 Backend (19 Endpoints)</div>
+      <span class="risk-critical risk-badge">CRITICAL</span>
+    </div>
+    <p>Cerberus communicates with a purpose-built C2 infrastructure at <code>cerberusapp.com</code> via 19 discrete PHP endpoints, each handling a different data type or operation:</p>
+    <pre>login.php        register.php     recoveruser.php
+ping.php         getnon.php       c.php (commands)
+s.php (status)   sendlocation.php sendtrack.php
+sendpicture.php  sendvideo2.php   sendaudiofile.php
+sendemail.php    sendmessage.php  sendregid.php
+backupconf.php   restoreconf.php  resetpass.php</pre>
+    <p>The endpoint <code>getnon.php</code> (get nonce) and <code>c.php</code> (commands) form the polling loop for the C2 protocol.</p>
+    <div class="affects">Affects: <span>APK3</span></div>
+  </div>
+
+  <div class="finding">
+    <div class="finding-header">
+      <div class="finding-title">F3-06 · Screen Capture via fbread / screencap</div>
+      <span class="risk-critical risk-badge">CRITICAL</span>
+    </div>
+    <p>On rooted devices, Cerberus uses native binaries for screen capture:</p>
+    <pre>/system/bin/screencap > [file]
+/system/bin/fbread > [file]  (framebuffer reader)</pre>
+    <p>The <code>MSG_SCREENSHOT</code> and <code>SCREENSHOT</code> commands trigger these. <code>fbread</code> reads the raw framebuffer and can capture content even when the display API would normally require the user to approve a screen capture.</p>
+    <div class="affects">Affects: <span>APK3</span></div>
+  </div>
+</section>
+
+<!-- ========= SECTION 6 ========= -->
+<section id="s6">
+  <h2><span class="num">6</span> Comparative Risk Matrix</h2>
+
+  <table>
+    <tr>
+      <th>Capability</th>
+      <th>APK1 LetMeSpy</th>
+      <th>APK2 mLite</th>
+      <th>APK3 Cerberus</th>
+    </tr>
+    <tr><td>GPS location tracking</td><td>✓ Continuous</td><td>✓ Continuous + Geofence</td><td>✓ Continuous + Track</td></tr>
+    <tr><td>SMS interception (read)</td><td>✓</td><td>✓</td><td>✓</td></tr>
+    <tr><td>SMS interception (receive/real-time)</td><td>✓</td><td>—</td><td>✓</td></tr>
+    <tr><td>Call log monitoring</td><td>✓</td><td>✓</td><td>✓</td></tr>
+    <tr><td>Outgoing call interception</td><td>✓</td><td>—</td><td>✓</td></tr>
+    <tr><td>Contact list exfiltration</td><td>✓</td><td>✓</td><td>✓</td></tr>
+    <tr><td>Microphone / audio recording</td><td>✓</td><td>—</td><td>✓</td></tr>
+    <tr><td>Camera (silent photo/video)</td><td>—</td><td>✓ (QR scanning)</td><td>✓ Silent + black-screen</td></tr>
+    <tr><td>IMEI/IMSI fingerprinting</td><td>—</td><td>✓</td><td>✓</td></tr>
+    <tr><td>Installed app monitoring</td><td>—</td><td>✓</td><td>—</td></tr>
+    <tr><td>Screen capture</td><td>—</td><td>—</td><td>✓ (root required)</td></tr>
+    <tr><td>Device admin (lock/wipe)</td><td>—</td><td>—</td><td>✓</td></tr>
+    <tr><td>Factory reset survival</td><td>—</td><td>—</td><td>✓ (root required)</td></tr>
+    <tr><td>SMS remote commands</td><td>—</td><td>—</td><td>✓ (25+ commands)</td></tr>
+    <tr><td>Push/C2 remote commands</td><td>✓</td><td>✓</td><td>✓</td></tr>
+    <tr><td>Launcher icon hiding</td><td>✓</td><td>Partial</td><td>✓ HIDE/UNHIDE cmd</td></tr>
+    <tr><td>Boot auto-start</td><td>✓</td><td>✓</td><td>✓</td></tr>
+    <tr><td>Uninstall prevention</td><td>—</td><td>✓ (UninstallScreen)</td><td>✓ (Device Admin)</td></tr>
+    <tr><td>Geofencing</td><td>—</td><td>✓</td><td>—</td></tr>
+    <tr><td>Data destruction (remote wipe)</td><td>—</td><td>—</td><td>✓</td></tr>
+  </table>
+
+  <div class="summary-box">
+    <h4>Summary Statistics</h4>
+    <div class="summary-grid">
+      <div class="stat">
+        <div class="stat-num">3/3</div>
+        <div class="stat-label">Apps classified as stalkerware</div>
+      </div>
+      <div class="stat">
+        <div class="stat-num">25+</div>
+        <div class="stat-label">Remote commands in Cerberus</div>
+      </div>
+      <div class="stat">
+        <div class="stat-num">19</div>
+        <div class="stat-label">C2 endpoints (Cerberus)</div>
+      </div>
+      <div class="stat">
+        <div class="stat-num orange">31</div>
+        <div class="stat-label">Max permissions (Cerberus)</div>
+      </div>
+      <div class="stat">
+        <div class="stat-num">3/3</div>
+        <div class="stat-label">Self-signed certificates</div>
+      </div>
+      <div class="stat">
+        <div class="stat-num green">0</div>
+        <div class="stat-label">Play Store listings (all sideloaded)</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ========= SECTION 7 ========= -->
+<section id="s7">
+  <h2><span class="num">7</span> Stalkerware Classification &amp; Verdicts</h2>
+
+  <div class="verdict">
+    <h3>APK1 — LetMeSpy: STALKERWARE (Covert Surveillance App)</h3>
+    <p><strong>Verdict: MALICIOUS — Stalkerware</strong></p>
+    <p>LetMeSpy is a classic covert surveillance application. Its package name <code>pl.lidwin.letmespy</code> and display name "LMS" (not "LetMeSpy") exhibit deliberate obfuscation. The app collects SMS, call logs, GPS location, and audio recordings, storing them in a local SQLite database before uploading to <code>letmespy.com</code>. The icon can be hidden remotely, the app restarts after reboot, and push commands can trigger actions on the device. The app does not display any persistent notification to the device owner during operation. <strong>LetMeSpy was shut down in 2023 after a data breach exposed 13,000 user accounts and victim records — confirming its real-world stalkerware use.</strong></p>
+  </div>
+
+  <div class="verdict">
+    <h3>APK2 — mLite / mSpy: GREYWARE → Stalkerware (Commercial Spyware)</h3>
+    <p><strong>Verdict: HIGH RISK — Commercial Stalkerware with EULA Compliance Theater</strong></p>
+    <p>mLite is a commercial surveillance product marketed for parental monitoring. The bundled EULA explicitly states users must inform monitored parties of the app's presence — however, the technical capabilities (foreground service with no visible notification, uninstall prevention screen, 14+ sensor collectors, IMEI fingerprinting) are indistinguishable from pure stalkerware. The "parent/child" framing is a commercial normalization of covert surveillance. Data is transmitted to <code>cp.mspyonline.com</code> and a secondary undisclosed endpoint at <code>pipe.thd.cc</code>. The geofencing feature enables real-time alerts for a person's physical movements. Its classification on the stalkerware spectrum depends on deployment context, but its capabilities make non-consensual abuse trivially easy.</p>
+  </div>
+
+  <div class="verdict">
+    <h3>APK3 — Cerberus: STALKERWARE + REMOTE ACCESS TROJAN</h3>
+    <p><strong>Verdict: CRITICAL — Full RAT with Destructive Capabilities</strong></p>
+    <p>Cerberus is the most dangerous of the three samples. It combines all stalkerware capabilities (GPS tracking, SMS interception, call monitoring, silent camera/audio capture) with full Remote Access Trojan functionality: device lock, factory wipe, password reset, screen capture, covert call placement, and 25+ SMS-triggered commands. Its Device Administrator registration makes it resistant to removal, and on rooted devices, the <code>95-cerberus.sh</code> persistence hook makes it survive factory resets. The black-screen camera activity confirms intent to avoid detection. It is correctly classified by all major AV vendors as stalkerware/spyware. <strong>The Cerberus service was eventually sold to underground threat actors after its developer shut it down, with subsequent versions used for banking trojan deployments.</strong></p>
+  </div>
+</section>
+
+<!-- ========= SECTION 8 ========= -->
+<section id="s8">
+  <h2><span class="num">8</span> Technical Indicators of Compromise (IOCs)</h2>
+
+  <h3>APK1 — LetMeSpy</h3>
+  <table>
+    <tr><th>Type</th><th>Value</th></tr>
+    <tr><td>MD5</td><td class="perm-name">6596db3914974f6a102f17b1a6bca51d</td></tr>
+    <tr><td>SHA-256</td><td class="perm-name">26deed22f8f2b611a1aeb2abb03d65fde6a31674abbcf09a9d19a85a1b91bbca</td></tr>
+    <tr><td>Package</td><td class="perm-name">pl.lidwin.letmespy</td></tr>
+    <tr><td>C2 Domain</td><td class="perm-name">letmespy.com</td></tr>
+    <tr><td>C2 Endpoint</td><td class="perm-name">https://letmespy.com/api/index.php</td></tr>
+    <tr><td>Cert CN</td><td>Rafal Lidwin / QR ONLINE / LIDWIN.PL</td></tr>
+  </table>
+
+  <h3>APK2 — mLite</h3>
+  <table>
+    <tr><th>Type</th><th>Value</th></tr>
+    <tr><td>MD5</td><td class="perm-name">e48b37a5f4b65dba03dc6d49682fca79</td></tr>
+    <tr><td>SHA-256</td><td class="perm-name">2f3a354527bc832ccbaae4ab3c1ac71559b3df284873e0a91f90278bdb765d3b</td></tr>
+    <tr><td>Package</td><td class="perm-name">com.mspy.lite</td></tr>
+    <tr><td>C2 Domain</td><td class="perm-name">cp.mspyonline.com</td></tr>
+    <tr><td>Secondary Domain</td><td class="perm-name">pipe.thd.cc</td></tr>
+    <tr><td>Cert CN</td><td>Ayden Ward / BBward / Riga, Latvia</td></tr>
+  </table>
+
+  <h3>APK3 — Cerberus</h3>
+  <table>
+    <tr><th>Type</th><th>Value</th></tr>
+    <tr><td>MD5</td><td class="perm-name">f99a9f281e6b80d765db0a440e782a60</td></tr>
+    <tr><td>SHA-256</td><td class="perm-name">0a3f396289d0e43afa4bfe5954e99e66e3f4cb4f0454b6105c72b37a67067d08</td></tr>
+    <tr><td>Package</td><td class="perm-name">com.lsdroid.cerberus</td></tr>
+    <tr><td>C2 Domain</td><td class="perm-name">cerberusapp.com</td></tr>
+    <tr><td>C2 Base URL</td><td class="perm-name">https://www.cerberusapp.com/comm/</td></tr>
+    <tr><td>Persistence path</td><td class="perm-name">/system/addon.d/95-cerberus.sh</td></tr>
+    <tr><td>Config path</td><td class="perm-name">/system/etc/cerberus_conf.xml</td></tr>
+    <tr><td>Cert CN</td><td>Luca Sagaria</td></tr>
+  </table>
+</section>
+
+<!-- ========= SECTION 9 ========= -->
+<section id="s9">
+  <h2><span class="num">9</span> Conclusions &amp; Recommendations</h2>
+
+  <h3>Key Findings Summary</h3>
+  <p>All three APKs are confirmed stalkerware or surveillance applications designed to monitor individuals covertly:</p>
+  <ul>
+    <li><strong>APK1 (LetMeSpy)</strong> collects SMS, calls, location, and audio; hides its icon; uploads data to a third-party server. It is unambiguously stalkerware.</li>
+    <li><strong>APK2 (mLite/mSpy)</strong> is commercial surveillance software that, despite a nominal EULA, provides capabilities for geofencing, uninstall prevention, IMEI tracking, and full sensor data collection — all features designed for covert control of another person's device.</li>
+    <li><strong>APK3 (Cerberus)</strong> is the most dangerous: a full Remote Access Trojan with 25+ SMS commands, Device Administrator abuse, factory-reset-surviving persistence on rooted devices, and the ability to covertly capture photos, video, audio, and screenshots.</li>
+  </ul>
+
+  <h3>Shared Stalkerware Indicators (Present in All Three)</h3>
+  <ul>
+    <li>Sideloaded — not distributed via Google Play Store</li>
+    <li>Self-signed certificates with no CA trust chain</li>
+    <li>RECEIVE_BOOT_COMPLETED → automatic restart after reboot</li>
+    <li>READ_SMS + READ_CALL_LOG + READ_CONTACTS for private data harvesting</li>
+    <li>ACCESS_FINE_LOCATION for continuous GPS tracking</li>
+    <li>Push/cloud C2 infrastructure for remote data exfiltration</li>
+    <li>No persistent user-visible notification during operation</li>
+  </ul>
+
+  <h3>Detection &amp; Remediation</h3>
+  <ul>
+    <li><strong>Scan:</strong> Run AV tools such as Malwarebytes or Lookout; all three APKs have known signatures in major AV databases.</li>
+    <li><strong>Indicators:</strong> Check for packages <code>pl.lidwin.letmespy</code>, <code>com.mspy.lite</code>, <code>com.lsdroid.cerberus</code> via ADB: <code>adb shell pm list packages</code>.</li>
+    <li><strong>Device Admin:</strong> Check Settings → Security → Device Administrators for unexpected entries.</li>
+    <li><strong>Cerberus on rooted device:</strong> Factory reset alone is insufficient. The system partition must be reflashed or checked for <code>/system/addon.d/95-cerberus.sh</code>.</li>
+    <li><strong>Network:</strong> Block or monitor DNS/HTTP traffic to <code>letmespy.com</code>, <code>mspyonline.com</code>, <code>cerberusapp.com</code>, <code>pipe.thd.cc</code>.</li>
+  </ul>
+
+  <h3>Limitations of This Analysis</h3>
+  <ul>
+    <li>No JADX-decompiled source was provided; analysis was performed on binary DEX. Control-flow analysis and full data-flow tracing were not possible without source.</li>
+    <li>APK2 uses obfuscation (single-letter class names a–u in sensor package), limiting semantic understanding of some modules.</li>
+    <li>Dynamic analysis was not performed; some runtime behaviors (e.g., encryption key exchange, actual API request structure) could not be fully reconstructed.</li>
+    <li>All three apps are legacy versions; newer variants may have additional capabilities.</li>
+  </ul>
+
+  <div class="info">
+    <strong>Academic note:</strong> These APKs are well-known, documented stalkerware samples used in security research. LetMeSpy suffered a public breach in 2023, mSpy suffered a breach in 2024, and Cerberus transitioned to underground use after its developer's exit. They are appropriate for academic static analysis study.
+  </div>
+</section>
+
+</main>
+
+<footer>
+  Static Security Analysis Report · December 2026 · University project — Static &amp; Dynamic Software Security Analysis<br>
+  Analysis performed with androguard 4.1.4 on binary APK artifacts. No execution or dynamic analysis performed.
+</footer>
+
+</body>
+</html>

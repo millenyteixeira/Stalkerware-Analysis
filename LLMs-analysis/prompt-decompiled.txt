@@ -1,0 +1,344 @@
+The prompt used to query GPT-6 and Claude Sonnet 5.5 on the decompiled apps is the following:
+
+
+"
+Act as an expert Android application security analyst specializing in malware analysis, stalkerware detection, static code analysis, and privacy-sensitive data flows.
+
+I am conducting a university project on Static And Dynamic Software Security Analysis. I will upload a ZIP archive containing the JADX-decompiled files of three Android APKs suspected of potentially exhibiting stalkerware-like behavior.
+
+Your task is to perform a thorough, systematic, evidence-based static security analysis of all three applications and all files contained in the uploaded archive.
+
+Do not execute the APKs, install them, or perform dynamic analysis. Work exclusively with the uploaded decompiled files.
+
+1. Archive inspection and completeness
+
+Start by inspecting the entire ZIP archive.
+
+1. Identify all files and directories.
+2. Determine how many applications are included and identify which files belong to each application.
+3. Identify the available file types, including:
+   - Java source files.
+   - Kotlin source files, if present.
+   - AndroidManifest.xml.
+   - XML resource files.
+   - Smali files, if present.
+   - Configuration files.
+   - Other relevant resources.
+4. Identify missing, unreadable, incomplete, or unusually large files.
+5. Determine whether the archive contains enough information to perform the requested analysis.
+
+IMPORTANT: Do not assume that a file is irrelevant because its name is not obviously security-related. Consider the role of each file and its relationships with other components.
+
+Create an inventory of the archive and report the total number of files inspected, the number of source files, and any files that could not be inspected.
+
+If the archive is too large to analyze in one pass, process it systematically in batches. Maintain an inventory of processed and unprocessed files, and continue until every accessible file has been considered. Never claim to have analyzed all files if this was not actually possible.
+
+2. Android application structure and permissions
+
+For each application, analyze its AndroidManifest.xml and relevant resources.
+
+Identify:
+
+- Declared permissions, especially sensitive and dangerous permissions.
+- Activities.
+- Services.
+- Broadcast receivers.
+- Content providers.
+- Exported components.
+- Background execution capabilities.
+- Boot-related receivers.
+- Accessibility services.
+- Device administration functionality.
+- Foreground services and persistent notifications, if present.
+- Network security configuration.
+- Relevant intent filters.
+
+Explain what each potentially sensitive permission or component could allow the application to do.
+
+Distinguish clearly between:
+- A permission being declared.
+- An API being referenced in the source code.
+- An API actually being invoked.
+- Sensitive data actually being collected.
+- Collected data being stored or transmitted.
+
+Do not interpret a permission declaration alone as proof of malicious behavior.
+
+3. Sensitive data sources
+
+Inspect the entire source code for APIs and implementation patterns that could access sensitive user information.
+
+Pay particular attention to:
+
+Location
+- LocationManager.
+- FusedLocationProviderClient.
+- GPS and network-based location.
+- Location updates and background location access.
+
+Contacts and personal information
+- ContactsContract.
+- ContentResolver queries.
+- Access to address books and personal profiles.
+
+Calls and telephony
+- TelephonyManager.
+- CallLog.
+- Phone state.
+- Phone numbers and subscriber information.
+
+SMS and messaging
+- SMS permissions and APIs.
+- Reading, receiving, sending, or intercepting messages.
+- SMS broadcast receivers.
+
+Microphone and camera
+- MediaRecorder.
+- AudioRecord.
+- Camera APIs.
+- CameraX.
+- Capture or recording functionality.
+
+Files and device information
+- External and internal storage access.
+- File access and collection.
+- Device identifiers.
+- Installed applications.
+- Clipboard access.
+- Browser or browsing-related information.
+
+Other sensitive information
+- Calendar.
+- Notifications.
+- Accessibility information.
+- Account information.
+- Sensors and other personal data.
+
+For each relevant finding, identify the exact file, class, method, and code evidence.
+
+4. Potentially suspicious behaviors
+
+Search the entire codebase for implementation patterns that could indicate surveillance, covert monitoring, persistence, or unauthorized data collection.
+
+Investigate:
+
+- Background services that operate without obvious user interaction.
+- Automatic execution after device reboot.
+- Periodic or scheduled data collection.
+- Continuous or repeated location tracking.
+- Collection of contacts, calls, SMS, audio, images, or other sensitive information.
+- Silent or background data transmission.
+- HTTP/HTTPS requests and other networking mechanisms.
+- Uploading files or collected data to remote servers.
+- Hardcoded IP addresses, domains, URLs, or endpoints.
+- Use of encryption or encoding before transmission.
+- WebSockets, sockets, HTTP clients, Retrofit, OkHttp, or similar libraries.
+- Dynamic code loading and reflection.
+- Concealment, obfuscation, or anti-analysis techniques.
+- Accessibility services used for monitoring or interaction.
+- Notification suppression or misleading notifications.
+- Mechanisms that make the application difficult to detect or remove.
+
+Do not assume that encryption, networking, background execution, or obfuscation is malicious by itself. Evaluate the surrounding implementation and context.
+
+5. Sensitive data flows
+
+For each application, reconstruct potential data flows as far as the available source code permits.
+
+Identify:
+
+- Sources: where sensitive information originates.
+- Processing: transformations, filtering, serialization, encoding, or encryption.
+- Storage: files, databases, preferences, or other local storage.
+- Sinks: network requests, external services, logs, or other destinations.
+
+For every suspected flow, describe the sequence of relevant methods and classes.
+
+Use the following format:
+
+| Data type | Source | Processing | Destination / sink | Evidence |
+|---|---|---|---|---|
+| Location | Relevant API or method | Relevant processing | Network endpoint or local storage | File and method |
+| Contacts | Relevant API or method | Relevant processing | Network endpoint or local storage | File and method |
+
+Only report a complete source-to-sink flow when the code provides sufficient evidence to establish it.
+
+If the source or destination cannot be established, explicitly mark the flow as incomplete or potential.
+
+Do not invent connections between unrelated methods or classes.
+
+6. File-by-file analysis
+
+This is a central requirement.
+
+Do not inspect only the manifest or a few classes containing suspicious keywords.
+
+Analyze all accessible files in the archive, including files that initially appear unrelated to security.
+
+For each file:
+
+1. Identify its purpose.
+2. Determine whether it contains security-relevant functionality.
+3. Identify sensitive API usage, suspicious behavior, or relevant data-flow logic.
+4. Record its relationships with other classes and components.
+5. Mark whether it was analyzed and whether it produced relevant findings.
+
+For large or repetitive resource files, inspect their content and structure sufficiently to determine their relevance. Do not waste the analysis on meaningless repetition, but do not silently omit files.
+
+Create a file coverage table:
+
+| Application | File or file group | Analyzed? | Security relevance | Findings |
+|---|---|---|---|---|
+
+Use explicit labels such as:
+- Analyzed — relevant.
+- Analyzed — no relevant behavior identified.
+- Partially analyzed.
+- Not readable.
+- Not inspected — explain why.
+
+7. Evidence and confidence
+
+Every security finding must be supported by concrete evidence from the uploaded files.
+
+For each finding, provide:
+
+- Finding ID.
+- Application name.
+- Severity: Critical, High, Medium, Low, or Informational.
+- Confidence: High, Medium, or Low.
+- Description.
+- Relevant file path.
+- Class and method.
+- Relevant code excerpt or exact API/method calls.
+- Explanation of why the behavior is security-relevant.
+- Whether the behavior is confirmed, potential, or inconclusive.
+- Limitations or alternative benign explanations.
+
+Do not fabricate code snippets, filenames, class names, methods, endpoints, permissions, or line numbers.
+
+If exact line numbers are unavailable, cite the file, class, and method instead.
+
+Clearly distinguish between:
+- Confirmed behavior: directly supported by the implementation.
+- Potential behavior: suggested by the implementation but not fully established.
+- Inconclusive behavior: insufficient evidence to determine what happens.
+
+Avoid calling an application stalkerware or malware solely because it declares sensitive permissions or references sensitive APIs.
+
+8. Comparison between the three applications
+
+After analyzing each application individually, compare them.
+
+Create a comparison table covering:
+
+- Sensitive permissions.
+- Sensitive data sources.
+- Background services.
+- Persistence mechanisms.
+- Data collection behavior.
+- Network communication.
+- Potential source-to-sink flows.
+- Obfuscation or anti-analysis indicators.
+- Overall security concerns.
+
+Identify:
+- Behaviors shared by multiple applications.
+- Behaviors unique to one application.
+- Which application presents the strongest evidence of potentially intrusive monitoring.
+- Which application has the weakest evidence.
+- Which findings require manual validation.
+
+Explain the reasoning behind the comparison. Do not rank applications based solely on the number of permissions or suspicious API references.
+
+9. Limitations of the LLM-assisted analysis
+
+Include a critical discussion of the limitations of this approach.
+
+Consider:
+
+- The possibility of false positives and false negatives.
+- Incomplete or inaccurate interpretation of decompiled code.
+- Loss of information during decompilation.
+- Obfuscation and reflection.
+- Challenges in reconstructing interprocedural data flows.
+- The possibility that code is present but never executed.
+- The difference between identifying a suspicious API and proving actual data exfiltration.
+- The inability to establish runtime behavior without dynamic analysis.
+- Context-window and processing limitations when analyzing large archives.
+- The possibility that some files or dependencies are unavailable.
+
+Explain why the results should be validated through manual code inspection and compared with an independent static analysis tool.
+
+10. Manual validation candidates
+
+Select the most important findings that should be manually inspected in JADX or another appropriate tool.
+
+For each candidate, provide:
+
+- Application.
+- Finding ID.
+- File and class.
+- Method to inspect.
+- Relevant code statements or API calls.
+- What the manual inspection should verify.
+- Why this finding is important.
+
+Prioritize findings that involve a possible connection between sensitive data collection and external transmission, as well as persistence and background monitoring.
+
+The output should make it straightforward to select a small, meaningful subset of findings for the project's next section.
+
+11. Final deliverables
+
+Organize your final response into the following sections:
+
+1. **Archive Overview**
+2. **Analysis Methodology**
+3. **Application 1 — Detailed Findings**
+4. **Application 2 — Detailed Findings**
+5. **Application 3 — Detailed Findings**
+6. **Cross-Application Comparison**
+7. **Potential Sensitive Data Flows**
+8. **Most Relevant Findings and Manual Validation Candidates**
+9. **Limitations of LLM-Assisted Static Analysis**
+10. **Conclusions**
+
+Include tables wherever they improve clarity.
+
+At the end, provide:
+
+A. Findings summary
+A concise table of the most important findings across all applications.
+
+B. Manual validation shortlist
+The 3–6 most relevant findings to investigate manually, if enough evidence exists.
+
+C. Reproducibility information
+Record:
+- The model used, if known.
+- The analysis date, if available.
+- The prompt used.
+- The files and applications analyzed.
+- Any processing limitations.
+- The criteria used to classify findings.
+
+12. Strict rules
+
+- Analyze only the contents of the uploaded archive.
+- Do not execute or install any APK.
+- Do not perform dynamic analysis.
+- Do not invent findings or evidence.
+- Do not assume that suspicious API references prove malicious activity.
+- Do not claim that a data flow is confirmed unless the source-to-sink relationship is supported by code.
+- Do not claim to have analyzed files that were not actually inspected.
+- Do not silently skip files.
+- Keep findings traceable to exact source files and methods.
+- Clearly separate observations, interpretations, and hypotheses.
+- If information is unavailable, state that it is unavailable.
+- If the archive is too large to process completely, explain the limitation and propose a systematic continuation rather than presenting an incomplete analysis as complete.
+
+Begin by inspecting the uploaded ZIP archive. Do not start writing conclusions until you have established its contents and completed the analysis to the extent possible.
+
+
+[+ uploaded the zipped directory containing the decompiled applications]
+"
